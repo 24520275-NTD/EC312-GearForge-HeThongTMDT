@@ -1,8 +1,29 @@
 import type { DrawerKind, FilterParams, FlagshipPageMode } from '../types/gearforge';
 
+export function getSiteBasePath(): string {
+  if (typeof window === 'undefined') return '';
+  const raw = window.gfFlagshipBoot?.siteUrl;
+  if (!raw) return '';
+  try {
+    const pathname = new URL(raw, window.location.origin).pathname.replace(/\/+$/, '');
+    return pathname === '/' ? '' : pathname;
+  } catch {
+    return '';
+  }
+}
+
+export function stripSiteBasePath(pathname: string): string {
+  const base = getSiteBasePath();
+  if (base && (pathname === base || pathname.startsWith(base + '/'))) {
+    const rest = pathname.slice(base.length);
+    return rest || '/';
+  }
+  return pathname || '/';
+}
+
 export function detectModeFromLocation(fallback?: FlagshipPageMode): FlagshipPageMode {
   if (typeof window === 'undefined') return fallback || 'showcase';
-  const p = window.location.pathname.replace(/\/+$/, '');
+  const p = stripSiteBasePath(window.location.pathname).replace(/\/+$/, '');
   const q = new URLSearchParams(window.location.search);
   if (p.startsWith('/shop') || p.startsWith('/product-category') || q.get('view') === 'shop' || (q.has('s') && q.get('post_type') === 'product')) return 'shop';
   if (p.startsWith('/he-sinh-thai')) return 'ecosystem';
@@ -56,9 +77,10 @@ export function readShopUrl(): Partial<FilterParams> {
   }
   if (terms.length) patch.termFilter = terms.join(';');
 
-  const pathPage = window.location.pathname.match(/\/page\/(\d+)\/?$/);
+  const relPath = stripSiteBasePath(window.location.pathname);
+  const pathPage = relPath.match(/\/page\/(\d+)\/?$/);
   if (!patch.page && pathPage) patch.page = Number(pathPage[1]);
-  const slug = window.location.pathname.replace(/\/page\/\d+\/?$/, '').match(/^\/product-category\/.*?([^/]+)\/?$/)?.[1];
+  const slug = relPath.replace(/\/page\/\d+\/?$/, '').match(/^\/product-category\/.*?([^/]+)\/?$/)?.[1];
   if (!patch.category && slug) patch.category = slug;
   return patch;
 }
@@ -79,29 +101,31 @@ export function shopFilterQuery(patch: Partial<FilterParams> = {}): string {
 
 export function syncShopUrl(current: FilterParams): void {
   if (detectModeFromLocation() !== 'shop') return;
-  const url = '/shop/' + shopFilterQuery(current) + window.location.hash;
+  const prefix = getSiteBasePath();
+  const url = prefix + '/shop/' + shopFilterQuery(current) + window.location.hash;
   if (window.location.pathname + window.location.search + window.location.hash !== url) {
     window.history.replaceState({ pageMode: 'shop' }, '', url);
   }
 }
 
 export function resolvePageUrl(mode: FlagshipPageMode, filterPatch?: Partial<FilterParams>, hash?: string): string {
+  const prefix = getSiteBasePath();
   switch (mode) {
     case 'shop':
-      return '/shop/' + shopFilterQuery(filterPatch);
+      return prefix + '/shop/' + shopFilterQuery(filterPatch);
     case 'ecosystem':
-      return '/he-sinh-thai/';
+      return prefix + '/he-sinh-thai/';
     case 'gallery':
-      return '/cau-hinh-mau/';
+      return prefix + '/cau-hinh-mau/';
     case 'tracking':
-      return '/tra-cuu-don-hang/';
+      return prefix + '/tra-cuu-don-hang/';
     case 'installment':
-      return '/tra-gop/';
+      return prefix + '/tra-gop/';
     case 'compare':
-      return '/so-sanh-cau-hinh/';
+      return prefix + '/so-sanh-cau-hinh/';
     case 'cart':
-      return '/gio-hang-sv/';
+      return prefix + '/gio-hang-sv/';
     default:
-      return `/${hash ? (hash.startsWith('#') ? hash : `#${hash}`) : ''}`;
+      return `${prefix}/${hash ? (hash.startsWith('#') ? hash : `#${hash}`) : ''}`;
   }
 }

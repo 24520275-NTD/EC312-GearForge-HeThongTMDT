@@ -132,12 +132,20 @@ function gf_is_focused_flow_page(): bool {
  * - 'shop' on `/shop/` and `/product-category/*` (Dedicated 520-Product Cosmic Storefront)
  * - null on single product, cart, checkout, tool pages, and admin.
  */
+function gf_get_relative_request_path(): string {
+    $req_path  = trim((string) wp_parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH), '/');
+    $base_path = trim((string) wp_parse_url(home_url('/'), PHP_URL_PATH), '/');
+    if ($base_path !== '' && ($req_path === $base_path || str_starts_with($req_path, $base_path . '/'))) {
+        $req_path = ltrim(substr($req_path, strlen($base_path)), '/');
+    }
+    return $req_path;
+}
+
 function gf_get_flagship_page_mode(): ?string {
     if (is_admin()) {
         return null;
     }
-    $req_path = (string) wp_parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
-    $trimmed  = trim($req_path, '/');
+    $trimmed = gf_get_relative_request_path();
     if ($trimmed === '' || $trimmed === 'index.php') {
         if (isset($_GET['view']) && $_GET['view'] === 'shop') {
             return 'shop';
@@ -188,11 +196,26 @@ function gf_is_catalog_archive(): bool {
         || (is_search() && get_query_var('post_type') === 'product');
 }
 
+function gf_normalize_virtual_flagship_query($wp_query): void {
+    if (!$wp_query instanceof WP_Query) {
+        return;
+    }
+    $wp_query->is_404 = false;
+    $queried = $wp_query->get_queried_object();
+    if (
+        ($wp_query->is_singular || $wp_query->is_page || $wp_query->is_single || $wp_query->is_attachment)
+        && (!($queried instanceof WP_Post) || !($wp_query->post instanceof WP_Post))
+    ) {
+        $wp_query->is_singular   = false;
+        $wp_query->is_page       = false;
+        $wp_query->is_single     = false;
+        $wp_query->is_attachment = false;
+    }
+}
+
 add_filter('pre_handle_404', static function (bool $handled, $wp_query): bool {
     if (gf_get_flagship_page_mode() !== null) {
-        if ($wp_query instanceof WP_Query) {
-            $wp_query->is_404 = false;
-        }
+        gf_normalize_virtual_flagship_query($wp_query);
         return true;
     }
     return $handled;
@@ -243,9 +266,7 @@ add_action('template_redirect', static function (): void {
         return;
     }
     global $wp_query;
-    if ($wp_query instanceof WP_Query) {
-        $wp_query->is_404 = false;
-    }
+    gf_normalize_virtual_flagship_query($wp_query);
     status_header(200);
 }, 1);
 
@@ -503,7 +524,7 @@ add_action('wp_head', static function (): void {
     $svg_icon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cpolygon points='60,6 108,24 100,79 60,114 20,79 12,24' fill='%23D13639'/%3E%3Cpolygon points='60,15 99,30 92,75 60,104 28,75 21,30' fill='%230B0B0E'/%3E%3Cpath d='M60 24L86 36L82 49H54V59H79L73 82L60 94L37 74L34 37L60 24Z' fill='%23FFFFFF'/%3E%3Cpolygon points='56,64 72,64 67,79 58,86' fill='%23EB0029'/%3E%3C/svg%3E";
     echo '<link rel="icon" type="image/svg+xml" href="' . esc_attr($svg_icon) . '" />' . "\n";
 
-    $req_path = trim((string) wp_parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH), '/');
+    $req_path = gf_get_relative_request_path();
     $private_prefixes = ['tra-cuu-don-hang', 'gio-hang-sv', 'so-sanh-cau-hinh', 'cart', 'checkout', 'my-account'];
     $is_private = (function_exists('is_cart') && is_cart())
         || (function_exists('is_checkout') && is_checkout())
@@ -545,7 +566,7 @@ add_action('wp_body_open', static function (): void {
         $cmp_ids = array_filter(array_map('intval', explode(',', sanitize_text_field((string) $_COOKIE['gf_compare_ids']))));
     }
     $cmp_count = count(array_slice(array_unique($cmp_ids), 0, 3));
-    $cur_path  = trim((string) wp_parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH), '/');
+    $cur_path  = gf_get_relative_request_path();
     ?>
     <header class="gf-sec-hd" role="banner">
         <div class="gf-sec-hd-inner">
@@ -1551,25 +1572,33 @@ function gf_catalog_matches_spec(string $facet, string $value, string $spec): bo
         return true;
     }
     if (in_array($facet, ['ram', 'storage'], true) && preg_match('/^(\d+)\s*(gb|tb)(\+)?$/', $value, $target)) {
-        if (!preg_match('/\b(?:(\d+)\s*x\s*)?(\d+)\s*(gb|tb)\b/', $spec, $installed)) {
+        if (!preg_match_all('/\b(?:(\d+)\s*x\s*)?(\d+)\s*(gb|tb)\b/', $spec, $matches, PREG_SET_ORDER)) {
             return false;
         }
         $expected = (int) $target[1] * ($target[2] === 'tb' ? 1024 : 1);
-        $capacity = (int) ($installed[1] ?: 1) * (int) $installed[2] * ($installed[3] === 'tb' ? 1024 : 1);
-        return isset($target[3]) ? $capacity >= $expected : $capacity === $expected;
+        foreach ($matches as $installed) {
+            $mult     = !empty($installed[1]) ? (int) $installed[1] : 1;
+            $capacity = $mult * (int) $installed[2] * ($installed[3] === 'tb' ? 1024 : 1);
+            if (isset($target[3]) ? $capacity >= $expected : $capacity === $expected) {
+                return true;
+            }
+        }
+        return false;
     }
     $pattern = match ($facet . ':' . $value) {
+        'cpu:core i3' => '/\b(?:core\s*3|(?:core\s*)?i3)(?!\d)/',
         'cpu:core i5' => '/\b(?:core\s*5|(?:core\s*)?i5)(?!\d)/',
         'cpu:core i7/i9' => '/\b(?:core\s*[79]|(?:core\s*)?i[79])(?!\d)/',
         'cpu:core ultra' => '/\bcore\s+ultra\b/',
         'cpu:apple m' => '/\b(?:apple\s*)?m\d+(?![a-z0-9])/',
-        'gpu:integrated' => '/\b(?:integrated|onboard|uhd|iris|radeon\s+(?:graphics|[678]\d0m)|intel\s+(?:arc|graphics)|tich hop|apple)\b/',
+        'gpu:integrated' => '/\b(?:integrated|onboard|uhd|iris|radeon\s+(?:graphics|[678]\d0m)|intel\s+(?:uhd|iris|graphics)|tich hop|apple)\b/',
         'gpu:rtx 3050/4050' => '/\brtx\s*(?:3050|4050)\b/',
         'gpu:rtx 4070+' => '/\brtx\s*[45]0[789]0\b/',
         'gpu:rtx 50' => '/\brtx\s*50[5-9]0\b/',
+        'gpu:radeon rx' => '/\b(?:radeon\s*rx|rx\s*\d{4})\b/',
         default => null,
     };
-    if ($facet === 'gpu' && $value === 'integrated' && preg_match('/\b(?:rtx|gtx|radeon\s*rx|arc\s*[ab]\d{3})\b/', $spec)) {
+    if ($facet === 'gpu' && $value === 'integrated' && preg_match('/\b(?:rtx|gtx|radeon\s*rx|rx\s*\d{4}|arc\s*[ab]\d{3})\b/', $spec)) {
         return false;
     }
     if ($pattern !== null) {
@@ -1581,6 +1610,103 @@ function gf_catalog_matches_spec(string $facet, string $value, string $spec): bo
         return preg_match('/(?<!\d)' . preg_quote($compact_value, '/') . '(?!\d)/', $compact_spec) === 1;
     }
     return str_contains($compact_spec, $compact_value);
+}
+
+/**
+ * Build dynamic per-category attribute filter facets for the active catalog scope.
+ */
+function gf_flagship_build_category_facets(string $category, array $category_pids): array {
+    global $wpdb;
+
+    $spec_path = get_stylesheet_directory() . '/config/category-filters.php';
+    $all_specs = file_exists($spec_path) ? (array) require $spec_path : [];
+    $key       = ($category !== '' && isset($all_specs[$category])) ? $category : 'all';
+    $spec      = is_array($all_specs[$key] ?? null) ? $all_specs[$key] : ['scope_label' => 'Cửa hàng', 'attrs' => []];
+    $scope     = (string) ($spec['scope_label'] ?? 'Cửa hàng');
+    $attrs     = is_array($spec['attrs'] ?? null) ? $spec['attrs'] : [];
+
+    $category_pids = array_values(array_unique(array_filter(array_map('intval', $category_pids))));
+    if (empty($category_pids) || empty($attrs)) {
+        return ['scopeLabel' => $scope, 'facets' => []];
+    }
+
+    $needed_taxes = [];
+    foreach ($attrs as $item) {
+        if (!empty($item[0])) {
+            $needed_taxes[] = 'pa_' . sanitize_title((string) $item[0]);
+        }
+    }
+    $needed_taxes = array_values(array_unique($needed_taxes));
+    if (empty($needed_taxes)) {
+        return ['scopeLabel' => $scope, 'facets' => []];
+    }
+
+    $tax_ph = implode(',', array_fill(0, count($needed_taxes), '%s'));
+    $pid_ph = implode(',', array_fill(0, count($category_pids), '%d'));
+    $sql    = $wpdb->prepare(
+        "SELECT tt.taxonomy, t.slug, t.name, COALESCE(CAST(tm.meta_value AS UNSIGNED), 0) AS term_order, COUNT(DISTINCT tr.object_id) AS cnt
+         FROM {$wpdb->term_relationships} tr
+         INNER JOIN {$wpdb->term_taxonomy} tt ON tr.term_taxonomy_id = tt.term_taxonomy_id
+         INNER JOIN {$wpdb->terms} t ON tt.term_id = t.term_id
+         LEFT JOIN {$wpdb->termmeta} tm ON tm.term_id = t.term_id AND tm.meta_key = 'order'
+         WHERE tt.taxonomy IN ($tax_ph) AND tr.object_id IN ($pid_ph)
+         GROUP BY tt.taxonomy, t.term_id, t.slug, t.name, tm.meta_value",
+        array_merge($needed_taxes, $category_pids)
+    );
+    $rows = $wpdb->get_results($sql, ARRAY_A);
+
+    $grouped = [];
+    foreach ($rows ?: [] as $r) {
+        $tax = (string) $r['taxonomy'];
+        $cnt = (int) $r['cnt'];
+        if ($cnt <= 0) {
+            continue;
+        }
+        $grouped[$tax][] = [
+            'slug'  => (string) $r['slug'],
+            'name'  => html_entity_decode((string) $r['name'], ENT_QUOTES, 'UTF-8'),
+            'count' => $cnt,
+            'order' => (int) $r['term_order'],
+        ];
+    }
+
+    $facets = [];
+    foreach ($attrs as $item) {
+        $slug  = (string) ($item[0] ?? '');
+        $label = (string) ($item[1] ?? '');
+        $sort  = (string) ($item[2] ?? 'menu_order-asc');
+        if ($slug === '' || $label === '') {
+            continue;
+        }
+        $tax     = 'pa_' . sanitize_title($slug);
+        $options = $grouped[$tax] ?? [];
+        if (empty($options)) {
+            continue;
+        }
+        usort($options, static function (array $a, array $b) use ($sort): int {
+            if ($sort === 'count-desc') {
+                return ($b['count'] <=> $a['count']) ?: strnatcasecmp($a['name'], $b['name']);
+            }
+            if ($sort === 'name-asc') {
+                return strnatcasecmp($a['name'], $b['name']);
+            }
+            return ($a['order'] <=> $b['order']) ?: strnatcasecmp($a['name'], $b['name']);
+        });
+        $facets[] = [
+            'taxonomy' => $tax,
+            'label'    => $label,
+            'options'  => array_map(static fn(array $o): array => [
+                'slug'  => $o['slug'],
+                'name'  => $o['name'],
+                'count' => $o['count'],
+            ], $options),
+        ];
+    }
+
+    return [
+        'scopeLabel' => $scope,
+        'facets'     => $facets,
+    ];
 }
 
 /**
@@ -1610,7 +1736,7 @@ function gf_flagship_query_catalog(array $params): array {
         [$taxonomy, $raw_slugs] = explode(':', $entry, 2);
         $taxonomy = sanitize_key($taxonomy);
         if ($taxonomy !== 'product_tag' && !in_array($taxonomy, wc_get_attribute_taxonomy_names(), true)) {
-            return ['items' => [], 'total' => 0, 'totalPages' => 1, 'page' => 1];
+            return ['items' => [], 'total' => 0, 'totalPages' => 1, 'page' => 1, 'facets' => [], 'scopeLabel' => 'Cửa hàng'];
         }
         $require_all = str_contains($raw_slugs, '+');
         $slugs = array_filter(array_map('sanitize_title', explode($require_all ? '+' : ',', $raw_slugs)));
@@ -1630,10 +1756,17 @@ function gf_flagship_query_catalog(array $params): array {
     );
 
     if (!is_array($rows) || empty($rows)) {
-        return ['items' => [], 'total' => 0, 'totalPages' => 1, 'page' => 1];
+        return ['items' => [], 'total' => 0, 'totalPages' => 1, 'page' => 1, 'facets' => [], 'scopeLabel' => 'Cửa hàng'];
     }
 
-    $taxonomies = ['product_cat', 'pa_cpu', 'pa_ram', 'pa_gpu', 'pa_o-cung', 'pa_thuong-hieu', 'product_brand', 'product_visibility'];
+    $taxonomies = [
+        'product_cat',
+        'pa_cpu', 'pa_dong-cpu', 'pa_nhom-cpu', 'pa_vi-xu-ly-cpu', 'pa_dong-san-pham',
+        'pa_ram', 'pa_dung-luong-ram', 'pa_dung-luong',
+        'pa_gpu', 'pa_card-do-hoa-gpu', 'pa_nhom-gpu', 'pa_loai-gpu',
+        'pa_o-cung', 'pa_dung-luong-o-cung', 'pa_dung-luong-o-cung-ssd', 'pa_ssd',
+        'pa_thuong-hieu', 'pa_hang-san-xuat', 'product_brand', 'product_visibility',
+    ];
     $taxonomies = array_values(array_unique(array_merge($taxonomies, array_column($archive_filters, 0))));
     $placeholders = implode(',', array_fill(0, count($taxonomies), '%s'));
     $term_rows = $wpdb->get_results(
@@ -1678,29 +1811,84 @@ function gf_flagship_query_catalog(array $params): array {
     }
     $search_words = preg_split('/\s+/', gf_catalog_normalize($search), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
-    $filtered = [];
+    $subtype_defs = [
+        'linh-kien' => [
+            'matches' => ['linh-kien', 'cpu', 'ram', 'vga'],
+            'label'   => 'Loại linh kiện',
+            'items'   => [
+                ['slug' => 'cpu', 'name' => 'CPU'],
+                ['slug' => 'ram', 'name' => 'RAM'],
+                ['slug' => 'vga', 'name' => 'VGA'],
+            ],
+        ],
+        'gear' => [
+            'matches' => ['gear', 'phu-kien', 'accessories', 'ban-phim', 'chuot-may-tinh', 'chuot', 'lot-chuot'],
+            'label'   => 'Loại phụ kiện',
+            'items'   => [
+                ['slug' => 'ban-phim',       'name' => 'Bàn phím'],
+                ['slug' => 'chuot-may-tinh', 'name' => 'Chuột máy tính'],
+                ['slug' => 'lot-chuot',      'name' => 'Lót chuột'],
+            ],
+        ],
+    ];
+    $active_subtype_parent = '';
+    $active_subtype_def    = null;
+    $subtype_counts        = [];
+    foreach ($subtype_defs as $parent_slug => $def) {
+        if (in_array($category, $def['matches'], true)) {
+            $active_subtype_parent = $parent_slug;
+            $active_subtype_def    = $def;
+            foreach ($def['items'] as $it) {
+                $subtype_counts[$it['slug']] = 0;
+            }
+            break;
+        }
+    }
+
+    $category_pids = [];
+    $filtered      = [];
     foreach ($rows as $row) {
-        $pid = (int) $row['ID'];
-        $meta = $meta_map[$pid];
-        $title = gf_catalog_normalize((string) $row['post_title']);
-        $price = (float) $row['price'];
-        $cats = $tax_map[$pid]['product_cat']['slugs'] ?? [];
-        $cat_s = implode(' ', $cats);
+        $pid        = (int) $row['ID'];
+        $meta       = $meta_map[$pid];
+        $title      = gf_catalog_normalize((string) $row['post_title']);
+        $price      = (float) $row['price'];
+        $cats       = $tax_map[$pid]['product_cat']['slugs'] ?? [];
+        $cat_s      = implode(' ', $cats);
+        $visibility = $tax_map[$pid]['product_visibility']['slugs'] ?? [];
+        if (in_array('exclude-from-catalog', $visibility, true)) {
+            continue;
+        }
+        if ($active_subtype_def !== null) {
+            foreach ($active_subtype_def['items'] as $it) {
+                $it_targets = $cat_aliases[$it['slug']] ?? [$it['slug']];
+                if (!empty(array_intersect($it_targets, $cats))) {
+                    $subtype_counts[$it['slug']]++;
+                }
+            }
+        }
+        if ($category !== '' && $category !== 'all') {
+            $targets = $cat_aliases[$category] ?? [$category];
+            $matched = !empty(array_intersect($targets, $cats));
+            if (!$matched) {
+                continue;
+            }
+        }
+        $category_pids[] = $pid;
+
         foreach ($archive_filters as [$taxonomy, $slugs, $require_all]) {
             $matches = array_intersect($slugs, $tax_map[$pid][$taxonomy]['slugs'] ?? []);
             if (!$matches || ($require_all && count($matches) !== count($slugs))) {
                 continue 2;
             }
         }
-        $visibility = $tax_map[$pid]['product_visibility']['slugs'] ?? [];
-        if (in_array('exclude-from-catalog', $visibility, true)
-            || ($inStock && $row['stock_status'] !== 'instock')
+        if (($inStock && $row['stock_status'] !== 'instock')
             || $price < $minPrice || ($maxPrice > 0 && $price > $maxPrice)) {
             continue;
         }
 
         $brands = array_merge(
             $tax_map[$pid]['pa_thuong-hieu']['slugs'] ?? [],
+            $tax_map[$pid]['pa_hang-san-xuat']['slugs'] ?? [],
             $tax_map[$pid]['product_brand']['slugs'] ?? [],
             isset($meta['_gf_brand']) ? [sanitize_title($meta['_gf_brand'])] : []
         );
@@ -1711,9 +1899,21 @@ function gf_flagship_query_catalog(array $params): array {
             }
         }
 
+        $facet_tax_map = [
+            'cpu'     => ['pa_cpu', 'pa_dong-cpu', 'pa_nhom-cpu', 'pa_vi-xu-ly-cpu', 'pa_dong-san-pham'],
+            'ram'     => ['pa_ram', 'pa_dung-luong-ram', 'pa_dung-luong'],
+            'gpu'     => ['pa_gpu', 'pa_card-do-hoa-gpu', 'pa_nhom-gpu', 'pa_loai-gpu'],
+            'storage' => ['pa_o-cung', 'pa_dung-luong-o-cung', 'pa_dung-luong-o-cung-ssd', 'pa_ssd'],
+        ];
         $specs = [];
-        foreach (['cpu' => 'pa_cpu', 'ram' => 'pa_ram', 'gpu' => 'pa_gpu', 'storage' => 'pa_o-cung'] as $facet => $tax) {
-            $specs[$facet] = gf_catalog_normalize(($meta['_gf_' . $facet] ?? '') . ' ' . implode(' ', $tax_map[$pid][$tax]['names'] ?? []));
+        foreach ($facet_tax_map as $facet => $tax_list) {
+            $parts = [$meta['_gf_' . $facet] ?? ''];
+            foreach ($tax_list as $tax) {
+                if (!empty($tax_map[$pid][$tax]['names'])) {
+                    $parts[] = implode(' ', $tax_map[$pid][$tax]['names']);
+                }
+            }
+            $specs[$facet] = gf_catalog_normalize(implode(' ', $parts));
         }
         $blob = gf_catalog_normalize(implode(' ', [$title, $cat_s, implode(' ', $brands), implode(' ', $specs), $meta['_sku'] ?? '']));
         foreach ($search_words as $word) {
@@ -1721,15 +1921,9 @@ function gf_flagship_query_catalog(array $params): array {
                 continue 2;
             }
         }
-        if ($category !== '' && $category !== 'all') {
-            $targets = $cat_aliases[$category] ?? [$category];
-            $matched = !empty(array_intersect($targets, $cats));
-            if (!$matched) {
-                continue;
-            }
-        }
         foreach (['cpu' => $cpu, 'gpu' => $gpu, 'ram' => $ram, 'storage' => $storage] as $facet => $value) {
-            if (!gf_catalog_matches_spec($facet, $value, $specs[$facet])) {
+            $spec_to_match = $specs[$facet] !== '' ? $specs[$facet] : $title;
+            if (!gf_catalog_matches_spec($facet, $value, $spec_to_match)) {
                 continue 2;
             }
         }
@@ -1768,11 +1962,26 @@ function gf_flagship_query_catalog(array $params): array {
         }
     }
 
+    $facet_payload = gf_flagship_build_category_facets($category, $category_pids);
+    if ($active_subtype_def !== null && $active_subtype_parent !== '') {
+        array_unshift($facet_payload['facets'], [
+            'taxonomy' => '__subtype_' . $active_subtype_parent,
+            'label'    => $active_subtype_def['label'],
+            'options'  => array_map(static fn(array $it): array => [
+                'slug'  => $it['slug'],
+                'name'  => $it['name'],
+                'count' => (int) ($subtype_counts[$it['slug']] ?? 0),
+            ], $active_subtype_def['items']),
+        ]);
+    }
+
     return [
         'items'      => $items,
         'total'      => $total,
         'totalPages' => $total_pages,
         'page'       => $page,
+        'facets'     => $facet_payload['facets'],
+        'scopeLabel' => $facet_payload['scopeLabel'],
     ];
 }
 
@@ -1858,6 +2067,8 @@ function gf_flagship_build_boot_data(): array {
         'cart'           => gf_flagship_serialize_cart(),
         'products'       => $boot_products,
         'totalProducts'  => $total_publish,
+        'facets'         => $catalog['facets'] ?? [],
+        'scopeLabel'     => $catalog['scopeLabel'] ?? 'Cửa hàng',
         'sampleOrders'   => $sample_orders,
     ];
 }

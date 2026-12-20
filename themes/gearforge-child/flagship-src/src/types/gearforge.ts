@@ -100,6 +100,18 @@ export interface FilterParams {
   perPage: number;
 }
 
+export interface FacetOption {
+  slug: string;
+  name: string;
+  count: number;
+}
+
+export interface DynamicFacetGroup {
+  taxonomy: string;
+  label: string;
+  options: FacetOption[];
+}
+
 export type DrawerKind = 'compare' | 'installment' | 'cart' | 'oms' | null;
 export type FlagshipPageMode = 'showcase' | 'shop' | 'ecosystem' | 'gallery' | 'tracking' | 'installment' | 'compare' | 'cart';
 
@@ -110,6 +122,8 @@ export interface GearForgeContextValue {
   products: GearForgeProduct[];
   totalProducts: number;
   totalPages: number;
+  facets: DynamicFacetGroup[];
+  scopeLabel: string;
   catalogLoading: boolean;
   filters: FilterParams;
   cart: CartState;
@@ -155,6 +169,8 @@ export interface GearForgeBoot {
   cart: CartState;
   products: GearForgeProduct[];
   totalProducts?: number;
+  facets?: DynamicFacetGroup[];
+  scopeLabel?: string;
   sampleOrders?: OmsOrder[];
 }
 

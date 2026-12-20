@@ -119,7 +119,7 @@ if (!class_exists('GF_Core')) {
         public static function declare_hpos_compatibility(): void {
             if (class_exists(\Automattic\WooCommerce\Utilities\FeaturesUtil::class)) {
                 \Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility('custom_order_tables', __FILE__, true);
-                \Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility('cart_checkout_blocks', __FILE__, false);
+                \Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility('cart_checkout_blocks', __FILE__, true);
             }
         }
 
@@ -136,6 +136,7 @@ if (!class_exists('GF_Core')) {
                 'includes/class-gf-installment-review.php',
                 'includes/class-gf-vnpay-sandbox.php',
                 'includes/class-gf-payment-sandbox.php',
+                'includes/class-gf-blocks-payments.php',
                 'includes/class-gf-serial-manager.php',
                 'includes/class-gf-invoice-pdf.php',
                 'includes/class-gf-rma-manager.php',
@@ -144,6 +145,7 @@ if (!class_exists('GF_Core')) {
                 'includes/class-gf-rbac.php',
                 'includes/class-gf-fraud-guard.php',
                 'includes/class-gf-compare-specs.php',
+                'includes/filters/gearforge-product-filters.php',
             ];
 
             foreach ($modules as $relative_path) {

@@ -9,7 +9,8 @@ if (!defined('ABSPATH')) {
 
 return [
     'aliases' => [
-        'laptop'           => ['laptop', 'laptop-gaming', 'laptop-van-phong', 'laptop-do-hoa', 'laptop-sinh-vien'],
+        'laptop'           => ['laptop-2', 'laptop', 'laptop-gaming', 'laptop-van-phong', 'laptop-do-hoa', 'laptop-sinh-vien'],
+        'laptop-2'         => ['laptop-2', 'laptop', 'laptop-gaming', 'laptop-van-phong', 'laptop-do-hoa', 'laptop-sinh-vien'],
         'gaming'           => ['laptop-gaming'],
         'laptop-gaming'    => ['laptop-gaming'],
         'ultrabook'        => ['laptop-van-phong', 'laptop-do-hoa', 'laptop-sinh-vien'],
@@ -30,8 +31,11 @@ return [
         'cpu'              => ['cpu'],
         'ram'              => ['ram', 'ram-ssd'],
         'vga'              => ['vga'],
-        'gear'             => ['gear', 'phu-kien', 'ban-phim', 'chuot', 'lot-chuot', 'balo-de-tan-nhiet', 'ban-phim-co', 'chuot-gaming', 'ram-ssd', 'tai-nghe'],
-        'phu-kien'         => ['gear', 'phu-kien', 'ban-phim', 'chuot', 'lot-chuot', 'balo-de-tan-nhiet', 'ban-phim-co', 'chuot-gaming', 'ram-ssd', 'tai-nghe'],
-        'accessories'      => ['gear', 'phu-kien', 'ban-phim', 'chuot', 'lot-chuot', 'balo-de-tan-nhiet', 'ban-phim-co', 'chuot-gaming', 'ram-ssd', 'tai-nghe'],
+        'gear'             => ['gear', 'phu-kien', 'ban-phim', 'chuot-may-tinh', 'chuot', 'lot-chuot', 'balo-de-tan-nhiet', 'ban-phim-co', 'chuot-gaming', 'tai-nghe'],
+        'phu-kien'         => ['gear', 'phu-kien', 'ban-phim', 'chuot-may-tinh', 'chuot', 'lot-chuot', 'balo-de-tan-nhiet', 'ban-phim-co', 'chuot-gaming', 'tai-nghe'],
+        'accessories'      => ['gear', 'phu-kien', 'ban-phim', 'chuot-may-tinh', 'chuot', 'lot-chuot', 'balo-de-tan-nhiet', 'ban-phim-co', 'chuot-gaming', 'tai-nghe'],
+        'ban-phim'         => ['ban-phim'],
+        'chuot-may-tinh'   => ['chuot-may-tinh', 'chuot'],
+        'lot-chuot'        => ['lot-chuot'],
     ],
 ];

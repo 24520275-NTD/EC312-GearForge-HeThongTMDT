@@ -3,7 +3,7 @@ import { apiCalcInstallment, apiFetchCatalog, apiLookupOms, apiPostCart, apiPost
 import { getInitialBoot, normalizeCompareItems, recalcLocalCart } from './fallbackBoot';
 import { filterLocalProducts } from './filterLocalProducts';
 import { detectModeFromLocation, resolveDrawerPageMode, resolvePageUrl, readShopUrl, syncShopUrl } from './pageRoutes';
-import type { CartState, CompareItem, DrawerKind, FilterParams, FlagshipPageMode, GearForgeBoot, GearForgeContextValue, GearForgeProduct } from '../types/gearforge';
+import type { CartState, CompareItem, DrawerKind, DynamicFacetGroup, FilterParams, FlagshipPageMode, GearForgeBoot, GearForgeContextValue, GearForgeProduct } from '../types/gearforge';
 
 const DEFAULT_FILTERS: FilterParams = { search: '', category: '', cpu: '', ram: '', gpu: '', storage: '', brand: '', termFilter: '', minPrice: 0, maxPrice: 0, inStockOnly: false, sort: 'menu_order', page: 1, perPage: 24 };
 
@@ -21,6 +21,8 @@ export function GearForgeProvider({ children }: { children: React.ReactNode }) {
   const [totalPages, setTotalPages] = useState<number>(() =>
     Math.max(1, Math.ceil((boot.totalProducts ?? boot.products?.length ?? 0) / DEFAULT_FILTERS.perPage))
   );
+  const [facets, setFacets] = useState<DynamicFacetGroup[]>(() => boot.facets || []);
+  const [scopeLabel, setScopeLabel] = useState<string>(() => boot.scopeLabel || 'Cửa hàng');
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [filters, setFilters] = useState<FilterParams>(DEFAULT_FILTERS);
   const [cart, setCart] = useState<CartState>(() => boot.cart);
@@ -83,6 +85,8 @@ export function GearForgeProvider({ children }: { children: React.ReactNode }) {
         setProducts(data.items);
         setTotalProducts(data.total);
         setTotalPages(data.totalPages);
+        setFacets(data.facets);
+        setScopeLabel(data.scopeLabel);
         if (data.page !== next.page) {
           const corrected = { ...next, page: data.page };
           filtersRef.current = corrected;
@@ -223,13 +227,13 @@ export function GearForgeProvider({ children }: { children: React.ReactNode }) {
   }, [boot.pageMode, fetchCatalog]);
 
   const value = useMemo<GearForgeContextValue>(() => ({
-    boot, pageMode, navigateToPage, products, totalProducts, totalPages, catalogLoading, filters, cart, compareIds, compareItems,
+    boot, pageMode, navigateToPage, products, totalProducts, totalPages, facets, scopeLabel, catalogLoading, filters, cart, compareIds, compareItems,
     activeDrawer, installmentProductId, videoModalSrc, toast, chatOpen, searchOpen, quickViewProduct,
     setChatOpen, setSearchOpen, setQuickViewProduct, setVideoModalSrc,
     showToast, openDrawer, closeDrawer, fetchCatalog, addToCart, updateCartItem, removeCartItem,
     applyCoupon, toggleCompare, clearCompare, calcInstallment, lookupOmsOrder,
   }), [
-    boot, pageMode, navigateToPage, products, totalProducts, totalPages, catalogLoading, filters, cart, compareIds, compareItems,
+    boot, pageMode, navigateToPage, products, totalProducts, totalPages, facets, scopeLabel, catalogLoading, filters, cart, compareIds, compareItems,
     activeDrawer, installmentProductId, videoModalSrc, toast, chatOpen, searchOpen, quickViewProduct, showToast, openDrawer, closeDrawer,
     fetchCatalog, addToCart, updateCartItem, removeCartItem, applyCoupon, toggleCompare, clearCompare,
     calcInstallment, lookupOmsOrder,

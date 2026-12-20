@@ -7,16 +7,30 @@ import { SubpageMediaBand } from './subpages/SubpageMediaBand';
 import './drawers/drawers-extra.css';
 
 const SHOP_TABS = [
-  { label: 'TẤT CẢ', slug: '' },
-  { label: 'LAPTOP GAMING', slug: 'laptop-gaming' },
-  { label: 'ULTRABOOK & ĐỒ HỌA', slug: 'laptop-ultrabook' },
-  { label: 'PC WORKSTATION', slug: 'pc-workstation' },
-  { label: 'LINH KIỆN PC', slug: 'linh-kien' },
-  { label: 'GEAR & PHỤ KIỆN', slug: 'gear' },
+  { label: 'TẤT CẢ', slug: '', matches: [''] },
+  { label: 'LAPTOP GAMING', slug: 'laptop-gaming', matches: ['laptop-gaming', 'gaming'] },
+  { label: 'ULTRABOOK & ĐỒ HỌA', slug: 'laptop-ultrabook', matches: ['laptop-ultrabook', 'ultrabook', 'laptop-van-phong', 'laptop-do-hoa', 'laptop-sinh-vien', 'creator', 'dev'] },
+  { label: 'PC WORKSTATION', slug: 'pc-workstation', matches: ['pc-workstation', 'workstation', 'pc-nguyen-bo', 'pc', 'pc-gaming', 'pc-do-hoa', 'pc-van-phong'] },
+  { label: 'LINH KIỆN PC', slug: 'linh-kien', matches: ['linh-kien', 'cpu', 'ram', 'vga'] },
+  { label: 'GEAR & PHỤ KIỆN', slug: 'gear', matches: ['gear', 'phu-kien', 'accessories', 'ban-phim', 'chuot-may-tinh', 'chuot', 'lot-chuot'] },
 ];
 
 export function ShopPageView() {
   const { openDrawer, fetchCatalog, filters, navigateToPage } = useGearForgeStore();
+  const currentCat = filters.category || '';
+  const activeParent = SHOP_TABS.find((t) => t.matches.includes(currentCat))?.slug || '';
+  const selectCategory = (slug: string) => {
+    void fetchCatalog({
+      category: slug,
+      termFilter: '',
+      cpu: '',
+      ram: '',
+      gpu: '',
+      storage: '',
+      brand: '',
+      page: 1,
+    });
+  };
 
   return (
     <main className="tc gf-shop-page" id="tc-shop">
@@ -35,7 +49,7 @@ export function ShopPageView() {
       >
         <div className="gf-shop-tabs" role="tablist" aria-label="Danh mục chính">
           {SHOP_TABS.map((t) => {
-            const isOn = (filters.category || '') === t.slug;
+            const isOn = activeParent === t.slug;
             return (
               <button
                 key={t.label}
@@ -43,7 +57,7 @@ export function ShopPageView() {
                 role="tab"
                 aria-selected={isOn}
                 className={`gf-shop-tab ${isOn ? 'is-active' : ''}`}
-                onClick={() => void fetchCatalog({ category: t.slug, page: 1 })}
+                onClick={() => selectCategory(t.slug)}
               >
                 {t.label}
               </button>

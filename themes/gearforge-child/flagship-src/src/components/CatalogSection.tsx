@@ -12,6 +12,8 @@ export function CatalogSection({ hideCategoryTabs = false }: { hideCategoryTabs?
     products,
     totalProducts,
     totalPages,
+    facets,
+    scopeLabel,
     catalogLoading,
     filters,
     compareIds,
@@ -90,6 +92,8 @@ export function CatalogSection({ hideCategoryTabs = false }: { hideCategoryTabs?
         <div className="gf-shop-layout">
           <ShopFilterSidebar
             filters={filters}
+            facets={facets}
+            scopeLabel={scopeLabel}
             onUpdate={(patch) => void fetchCatalog(patch)}
             onResetAll={handleResetAll}
             totalProducts={totalProducts}
@@ -99,6 +103,7 @@ export function CatalogSection({ hideCategoryTabs = false }: { hideCategoryTabs?
           <div className="gf-shop-main">
             <CatalogFilterBar
               filters={filters}
+              facets={facets}
               searchInput={searchInput}
               totalProducts={totalProducts}
               hideCategoryTabs={hideCategoryTabs}
