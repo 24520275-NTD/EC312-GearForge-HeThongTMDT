@@ -13,7 +13,7 @@ function HeroBackgroundVideo() {
       muted
       loop
       playsInline
-      preload="metadata"
+      preload="auto"
       className={playing ? 'is-ready' : ''}
       onPlaying={() => setPlaying(true)}
       onError={() => setPlaying(false)}
