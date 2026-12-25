@@ -2,7 +2,7 @@
 
 - Tám sơ đồ trong [diagrams/](diagrams/), mỗi hình có tệp Draw.io và PNG.
 - Log kiểm thử và ảnh demo trong [logs/](logs/).
-- ZIP minh chứng TC-01 nằm trong [PR #6](https://github.com/nguyenthanhtri5h-bot/EC312-GearForge-HeThongTMDT/pull/6).
+- [ZIP minh chứng TC-01](TC-01-minh-chung-cap-nhat.zip).
 - Bản báo cáo gồm UC-05, kiến trúc Docker, mục 5.2.3, mục 5.3.2 và Phụ lục B. [Bản Role 2 trên Drive](https://docs.google.com/document/d/1tnijLIX8nyQ5a9XXZaKP8y5VyfTLJcRY/edit)
 
 ## Kết quả kiểm thử theo mục 5.3.2
